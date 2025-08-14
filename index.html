@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Test Python</title>
+  <style>
+    body { font-family: sans-serif; background: #f4f4f4; padding: 20px; }
+    .question { background: #fff; padding: 15px; margin-bottom: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    label.correct { background-color: #d4edda; color: #155724; font-weight: bold; display: block; padding: 5px; border-radius: 4px; }
+    label.incorrect { background-color: #f8d7da; color: #721c24; font-weight: bold; display: block; padding: 5px; border-radius: 4px; }
+    .translation, .translation-word { margin-top: 10px; color: #006; font-style: italic; }
+    button { margin: 5px; padding: 8px 15px; border: none; border-radius: 5px; cursor: pointer; }
+    .btn-grade { background-color: #4CAF50; color: white; }
+    .btn-review { background-color: #FF9800; color: white; }
+    .btn-reset { background-color: #f44336; color: white; }
+  </style>
+</head>
+<body>
+  <h1>Test Python</h1>
+  <div id="quiz"></div>
+
+  <!-- Botones de acción del examen -->
+  <div>
+    <button class="btn-grade" onclick="calificar()">✅ Calificar</button>
+    <button class="btn-review" onclick="repaso()">🔄 Repaso</button>
+    <button class="btn-reset" onclick="reiniciar()">🔁 Reiniciar examen</button>
+    <button onclick="cerrarVentana()" style="background-color:#f44336; color:white;">❌ Exit</button>
+  </div>
+
+  <script src="questions.js"></script>
+  <script>
+    let preguntasFalladas = [];
+
+    // Diccionario para palabras
+    const diccionario = {
+      install: "instalar",
+      version: "versión",
+      python: "python",
+      environment: "entorno",
+      pyenv: "pyenv (gestor de versiones Python)",
+      create: "crear",
+      new: "nuevo",
+      specific: "específico",
+      list: "listar",
+      all: "todos",
+      terminal: "terminal",
+      sessions: "sesiones",
+      projects: "proyectos"
+    };
+
+    // Crear preguntas dinámicamente
+    window.onload = function() {
+      const quizDiv = document.getElementById('quiz');
+      preguntas.forEach((q, index) => {
+        const div = document.createElement('div');
+        div.className = 'question';
+        div.dataset.index = index;
+
+        let html = `<p>${index+1}. ${q.question}</p>`;
+
+        const tipo = Array.isArray(q.correct) && q.correct.length>1 ? 'checkbox' : 'radio';
+        q.options.forEach(opt => {
+          html += `<label><input type="${tipo}" name="q${index}" value="${opt}"> ${opt}</label><br>`;
+        });
+
+        html += `<div class="explanation">${q.explanation || ''}</div>`;
+        html += `<div class="translation" id="translation-${index}"></div>`;
+        html += `<div class="translation-word" id="traduccionSeleccion-${index}"></div>`;
+
+        html += `
+          <div style="margin-top:5px;">
+            <button onclick="leerPregunta(preguntas[${index}].question)">🔊 Read Question</button>
+            <button onclick="leerPreguntaLento(preguntas[${index}].question)">🐢 Read & Translate Slow</button>
+            <button onclick="traducirPregunta(${index})">🌐 Translate</button>
+            <button onclick="translateWord(${index})">🔍 Translate Word</button>
+            <button onclick="checkPronunciation(${index})">🎤 Check Pronunciation</button>
+          </div>
+        `;
+        div.innerHTML = html;
+        quizDiv.appendChild(div);
+      });
+    };
+
+    function leerPregunta(texto) {
+      const speech = new SpeechSynthesisUtterance(texto);
+      speech.lang = 'en-US';
+      window.speechSynthesis.speak(speech);
+    }
+
+    function leerPreguntaLento(texto) {
+      const speech = new SpeechSynthesisUtterance(texto);
+      speech.lang = 'en-US';
+      speech.rate = 0.4;
+      window.speechSynthesis.speak(speech);
+    }
+
+    function traducirPregunta(idx){
+      const cont = document.getElementById(`translation-${idx}`);
+      cont.innerText = cont.innerText ? '' : (preguntas[idx].fullTranslation || 'Traducción no disponible.');
+    }
+
+    function translateWord(idx){
+      const selection = window.getSelection().toString().trim().toLowerCase();
+      const cont = document.getElementById(`traduccionSeleccion-${idx}`);
+      if(!selection){ cont.innerText='Please select a word first.'; return; }
+
+      if(preguntas[idx].translations && preguntas[idx].translations[selection]){
+        cont.innerText = preguntas[idx].translations[selection];
+      } else if(diccionario[selection]){
+        cont.innerText = diccionario[selection];
+      } else {
+        cont.innerText = `No translation found for "${selection}".`;
+      }
+    }
+
+    function checkPronunciation(idx) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if(!SpeechRecognition){ alert("Your browser does not support Speech Recognition."); return; }
+
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.start();
+
+      recognition.onresult = function(event){
+        const spokenText = event.results[0][0].transcript.toLowerCase().trim();
+        const expectedText = preguntas[idx].question.toLowerCase().trim();
+        const spokenWords = spokenText.split(/\s+/);
+        const expectedWords = expectedText.split(/\s+/);
+        const wrongWords = expectedWords.filter(w => !spokenWords.includes(w));
+
+        let ventana = window.open('', '_blank');
+        let contenido = `<html><head><title>Pronunciation Result</title>
+          <style>body { font-family:sans-serif; padding:20px; } button { margin:3px; padding:5px 10px; border-radius:5px; cursor:pointer; }</style>
+          </head><body>`;
+        contenido += `<h2>Expected: ${preguntas[idx].question}</h2>`;
+        contenido += `<h2>You said: ${event.results[0][0].transcript}</h2>`;
+
+        if(wrongWords.length===0){
+          contenido += `<p style="color:green;">🎉 Congratulations! You pronounced everything correctly.</p>`;
+        } else {
+          contenido += `<p style="color:red;">❌ Words you mispronounced:</p><ul>`;
+          wrongWords.forEach(w=>{
+            contenido += `<li>${w} <button onclick="const s=new SpeechSynthesisUtterance('${w}'); s.lang='en-US'; window.speechSynthesis.speak(s);">🔊 Hear</button></li>`;
+          });
+          contenido += `</ul>`;
+        }
+
+        contenido += `<button onclick="window.close()">❌ Close</button></body></html>`;
+        ventana.document.write(contenido);
+        ventana.document.close();
+      };
+
+      recognition.onerror = function(event){
+        alert("Error in Speech Recognition: " + event.error);
+      };
+    }
+
+    function calificar() {
+      let total = preguntas.length;
+      let correctas = 0;
+      preguntasFalladas = [];
+
+      preguntas.forEach((q,i)=>{
+        const div = document.getElementsByClassName('question')[i];
+        const inputs = div.querySelectorAll('input');
+        const respuestaCorrecta = Array.isArray(q.correct)? q.correct : [q.correct];
+        let seleccionadas = [];
+        inputs.forEach(input=>{ if(input.checked) seleccionadas.push(input.value); });
+        let acierto = seleccionadas.length===respuestaCorrecta.length && seleccionadas.every(r => respuestaCorrecta.includes(r));
+
+        inputs.forEach(input=>{
+          const label = input.parentElement;
+          label.classList.remove('correct','incorrect');
+          if(respuestaCorrecta.includes(input.value)) label.classList.add('correct');
+          else if(input.checked && !respuestaCorrecta.includes(input.value)) label.classList.add('incorrect');
+        });
+
+        if(acierto) correctas++; else preguntasFalladas.push(q);
+      });
+
+      alert(`You got ${correctas} out of ${total} correct.`);
+    }
+
+    function repaso() {
+      if(preguntasFalladas.length === 0){ alert('No failed questions to review.'); return; }
+      let nuevaVentana = window.open('', '_blank');
+      let contenido = `<html><head><title>Repaso</title></head><body><h1>Preguntas Falladas</h1>`;
+      preguntasFalladas.forEach((q,idx)=>{
+        contenido += `<p>${idx+1}. ${q.question}</p>`;
+        q.options.forEach(opt=>{ contenido += `<label>${opt}</label><br>`; });
+        contenido += `<hr>`;
+      });
+      contenido += `<button onclick="window.close()">❌ Close</button></body></html>`;
+      nuevaVentana.document.write(contenido);
+      nuevaVentana.document.close();
+    }
+
+    function reiniciar() {
+      document.querySelectorAll('input').forEach(input=>{ input.checked=false; input.parentElement.classList.remove('correct','incorrect'); });
+      document.querySelectorAll('.translation, .translation-word').forEach(div=> div.innerText='');
+    }
+
+    function cerrarVentana(){ window.open('','_self').close(); }
+  </script>
+</body>
+</html>
